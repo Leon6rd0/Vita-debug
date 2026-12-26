@@ -49,12 +49,19 @@ jobs:
           cmake --build build/ci-linux-clang-appimage --config Release --target ctrl-tests bug-report-tests transfer-tests
           ctest --test-dir build/ci-linux-clang-appimage -C Release --output-on-failure --no-tests=error -R '^(ctrl|bug-report|transfer-rows(-enabled)?)$'
       - name: Build and test Vita3K
-        run: bash .ci/build-desktop.sh --preset ci-linux-clang-appimage --config Release
+        run: |
+          mkdir -p build/ci-linux-clang-appimage/AppImage/usr/translations
+          plugins=libqoffscreen.so
+          for f in "$QT_ROOT_DIR"/plugins/platforms/libqwayland*.so; do
+            if test -f "$f"; then plugins="$plugins;$(basename "$f")"; fi
+          done
+          export EXTRA_PLATFORM_PLUGINS="$plugins"
+          bash .ci/build-desktop.sh --preset ci-linux-clang-appimage --config Release
       - name: Check the executable and package
         run: |
           cd build/ci-linux-clang-appimage/bin/Release
           readelf -h Vita3K | grep -E 'Machine:.*AArch64'
-          QT_QPA_PLATFORM=offscreen timeout 30 ./Vita3K --version
+          XDG_CONFIG_HOME="$RUNNER_TEMP/config-first-run" QT_QPA_PLATFORM=offscreen timeout 30 ./Vita3K --version
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
           for image in *.AppImage; do
             readelf -h "$image" | grep -E 'Machine:.*AArch64'
@@ -62,6 +69,15 @@ jobs:
           done
           cd "$GITHUB_WORKSPACE/artifacts"
           sha256sum Vita-debug-aarch64.AppImage > SHA256SUMS
+      - name: Start the packaged application with a fresh configuration
+        run: |
+          cd artifacts
+          chmod +x Vita-debug-aarch64.AppImage
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config-appimage"
+          export QT_QPA_PLATFORM=offscreen
+          unset LD_LIBRARY_PATH QT_PLUGIN_PATH QML2_IMPORT_PATH
+          timeout 60 ./Vita-debug-aarch64.AppImage --version > version.txt
+          grep -F 'Vita3K v' version.txt
       - uses: actions/upload-artifact@v7
         with:
           name: Vita-debug-Armada-linux-arm64

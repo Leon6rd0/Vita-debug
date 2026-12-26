@@ -326,6 +326,11 @@ ExitCode init_config(Config &cfg, int argc, char **argv, const Root &root_paths)
         serialize_config(command_line, check_path(root_paths.get_config_path()));
     }
 
+    // The first launch has no saved path yet. Commands such as --version
+    // can return before the normal configuration merge below.
+    if (cfg.vita_fs_path.empty())
+        cfg.set_vita_fs_path(root_paths.get_vita_fs_path());
+
     // Declare all options
     CLI::App app{ "Vita3K Command Line Interface" }; // "--help,-h" is automatically generated
     app.allow_windows_style_options();

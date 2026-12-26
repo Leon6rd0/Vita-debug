@@ -23,6 +23,8 @@ else
 fi
 
 echo "Detected architecture: $DETECTED_ARCH"
-export LDAI_UPDATE_INFORMATION="gh-releases-zsync|Vita3K|Vita3K|continuous|Vita3K-$(echo "$DETECTED_ARCH").AppImage.zsync"
+if [ -z "$GITHUB_REPOSITORY" ] || [ "$GITHUB_REPOSITORY" = "Vita3K/Vita3K" ]; then
+	export LDAI_UPDATE_INFORMATION="gh-releases-zsync|Vita3K|Vita3K|continuous|Vita3K-$DETECTED_ARCH.AppImage.zsync"
+fi
 
-$@
+exec "$@"
