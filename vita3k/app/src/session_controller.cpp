@@ -32,6 +32,7 @@
 #include <motion/state.h>
 #include <packages/sfo.h>
 #include <renderer/functions.h>
+#include <renderer/transfer_rows.h>
 #include <util/bug_report.h>
 #include <util/log.h>
 
@@ -71,6 +72,7 @@ static std::string report_details(EmuEnvState &env) {
 #endif
     if (vulkan)
         details += fmt::format("\nActive: memory_mapping={} surface_sync_disabled={}", gpu.features.enable_memory_mapping, gpu.disable_surface_sync);
+    details += fmt::format("\nExperimental: bulk_transfer={}", renderer::bulk_transfer_enabled());
     if (!gpu.driver_description.empty())
         details += "\nVulkan: " + gpu.driver_description;
     return details;

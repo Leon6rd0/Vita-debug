@@ -21,7 +21,9 @@
 #include <renderer/driver_functions.h>
 #include <renderer/functions.h>
 #include <renderer/state.h>
+#include <renderer/transfer_rows.h>
 #include <renderer/types.h>
+#include <util/bug_report.h>
 #include <util/log.h>
 #include <util/tracy.h>
 
@@ -158,6 +160,13 @@ COMMAND(handle_transfer_copy) {
 
         // Get bits per pixel of the image
         const uint32_t bpp = gxm::get_bits_per_pixel(src.format);
+
+        const bool bulk = bulk_transfer_enabled() && try_transfer_rows(mem, src, dst, src_type, dst_type, colorKeyMode, bpp);
+        bug_report::transfer_copy(bulk);
+        if (bulk) {
+            delete[] images;
+            return;
+        }
 
         // use a specialized function for each type (more optimized)
         switch (bpp) {

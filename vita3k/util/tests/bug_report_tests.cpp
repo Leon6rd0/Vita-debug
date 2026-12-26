@@ -74,6 +74,8 @@ int main() {
     bug_report::sample_display(600, 540, false);
     bug_report::frame_rendered();
     bug_report::draw_without_pipeline();
+    bug_report::transfer_copy(true);
+    bug_report::transfer_copy(false);
     bug_report::begin_surface_wait();
     LOG_ERROR("last line before a simulated stall");
     for (int i = 0; i < 80 && !read(first).contains("vblank=600"); ++i)
@@ -86,6 +88,7 @@ int main() {
     check(live.contains("duplicate marker") && live.find("duplicate marker") != live.rfind("duplicate marker"), "preserve repeats");
     check(live.contains("last line before a simulated stall") && !live.contains("=== END"), "flushed without stop");
     check(live.contains("last_guest_flip_vblank=540") && live.contains("draws_without_pipeline=1"), "heartbeat during stall");
+    check(live.contains("bulk_copies=1 scalar_copies=1"), "distinguish bulk and scalar transfers");
     check(bug_report::status().elapsed_seconds >= 1, "elapsed time advances without frames");
 
     logging::set_level(spdlog::level::off);

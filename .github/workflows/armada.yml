@@ -24,9 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+      - name: Fetch pinned dependencies
+        run: git submodule update --init --recursive --depth 1 --jobs 6
       - name: Check host and install Linux dependencies
         run: |
           test "$(uname -m)" = aarch64
@@ -42,11 +43,11 @@ jobs:
           modules: qtmultimedia
           install-deps: true
           cache: true
-      - name: Build the recorder and run its tests first
+      - name: Test the recorder and transfer paths
         run: |
           cmake --preset ci-linux-clang-appimage
-          cmake --build build/ci-linux-clang-appimage --config Release --target ctrl-tests bug-report-tests
-          ctest --test-dir build/ci-linux-clang-appimage -C Release --output-on-failure --no-tests=error -R '^(ctrl|bug-report)$'
+          cmake --build build/ci-linux-clang-appimage --config Release --target ctrl-tests bug-report-tests transfer-tests
+          ctest --test-dir build/ci-linux-clang-appimage -C Release --output-on-failure --no-tests=error -R '^(ctrl|bug-report|transfer-rows)$'
       - name: Build and test Vita3K
         run: bash .ci/build-desktop.sh --preset ci-linux-clang-appimage --config Release
       - name: Check the executable and package

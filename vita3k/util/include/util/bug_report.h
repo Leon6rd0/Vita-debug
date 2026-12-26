@@ -24,7 +24,12 @@
 
 namespace bug_report {
 
-enum class State { idle, recording, saved, error };
+enum class State {
+    idle,
+    recording,
+    saved,
+    error
+};
 
 struct Status {
     State state = State::idle;
@@ -43,6 +48,7 @@ void append(std::string_view line, bool urgent, bool info_or_above);
 void sample_display(uint64_t vblank, uint64_t last_frame_vblank, bool paused);
 void frame_rendered();
 void draw_without_pipeline();
+void transfer_copy(bool bulk);
 void begin_surface_wait();
 void end_surface_wait();
 

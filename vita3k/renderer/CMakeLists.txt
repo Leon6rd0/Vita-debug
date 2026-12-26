@@ -51,6 +51,13 @@ target_include_directories(renderer PUBLIC include)
 target_link_libraries(renderer PUBLIC display mem stb shader glutil threads config util vkutil overlay)
 target_link_libraries(renderer PRIVATE dialog ddspp SDL3::SDL3 stb ffmpeg xxHash::xxhash concurrentqueue)
 
+if(NOT ANDROID)
+    add_executable(transfer-tests tests/transfer_rows_tests.cpp)
+    target_include_directories(transfer-tests PRIVATE include)
+    target_link_libraries(transfer-tests PRIVATE mem gxm)
+    add_test(NAME transfer-rows COMMAND transfer-tests)
+endif()
+
 if(ANDROID)
 	target_link_libraries(renderer PRIVATE android adrenotools)
 endif()

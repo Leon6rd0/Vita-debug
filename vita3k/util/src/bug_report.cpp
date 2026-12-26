@@ -80,6 +80,8 @@ struct Recorder {
     std::atomic<uint64_t> frames{ 0 };
     std::atomic<bool> paused{ false };
     std::atomic<uint64_t> skipped_draws{ 0 };
+    std::atomic<uint64_t> bulk_copies{ 0 };
+    std::atomic<uint64_t> scalar_copies{ 0 };
     std::atomic<int64_t> surface_wait_start_us{ 0 };
     std::atomic<int64_t> surface_wait_total_us{ 0 };
     std::atomic<int64_t> last_render_us{ 0 };
@@ -149,10 +151,10 @@ struct Recorder {
                 const auto count = frames.load();
                 const auto waiting = surface_wait_start_us.load();
                 const auto wait_us = waiting ? std::max<int64_t>(0, now.time_since_epoch() / 1us - waiting) : 0;
-                batch += fmt::format("[{}] +{}ms vblank={} last_guest_flip_vblank={} render_updates={} interval_ms={} max_render_gap_us={} draws_without_pipeline={} surface_wait_us={} pending_surface_wait_us={} paused={}\n",
+                batch += fmt::format("[{}] +{}ms vblank={} last_guest_flip_vblank={} render_updates={} interval_ms={} max_render_gap_us={} draws_without_pipeline={} surface_wait_us={} pending_surface_wait_us={} bulk_copies={} scalar_copies={} paused={}\n",
                     timestamp(), (now - start) / 1ms, vblank.load(), last_frame.load(), count - previous_frames,
                     (now - last_tick) / 1ms, max_gap_us.exchange(0), skipped_draws.exchange(0),
-                    surface_wait_total_us.exchange(0), wait_us, paused.load());
+                    surface_wait_total_us.exchange(0), wait_us, bulk_copies.exchange(0), scalar_copies.exchange(0), paused.load());
                 last_tick = now;
                 previous_frames = count;
             }
@@ -256,6 +258,8 @@ void toggle() {
     r.last_render_us = 0;
     r.max_gap_us = 0;
     r.skipped_draws = 0;
+    r.bulk_copies = 0;
+    r.scalar_copies = 0;
     r.surface_wait_total_us = 0;
     try {
         r.writer = std::thread(&Recorder::write_loop, &r, file);
@@ -318,6 +322,11 @@ void frame_rendered() {
 void draw_without_pipeline() {
     if (recorder.active.load(std::memory_order_relaxed))
         recorder.skipped_draws.fetch_add(1, std::memory_order_relaxed);
+}
+
+void transfer_copy(bool bulk) {
+    if (recorder.active.load(std::memory_order_relaxed))
+        (bulk ? recorder.bulk_copies : recorder.scalar_copies).fetch_add(1, std::memory_order_relaxed);
 }
 
 // These waits run serially on the Vulkan request thread. Track the start even
