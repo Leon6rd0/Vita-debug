@@ -71,7 +71,8 @@ static std::string report_details(EmuEnvState &env) {
         details += " model=" + model;
 #endif
     if (vulkan)
-        details += fmt::format("\nActive: memory_mapping={} surface_sync_disabled={}", gpu.features.enable_memory_mapping, gpu.disable_surface_sync);
+        details += fmt::format("\nActive: memory_mapping={} page_table={} surface_sync_disabled={}", gpu.features.enable_memory_mapping,
+            gpu.mapping_method == MappingMethod::PageTable || gpu.mapping_method == MappingMethod::NativeBuffer, gpu.disable_surface_sync);
     details += fmt::format("\nExperimental: bulk_transfer={}", renderer::bulk_transfer_enabled());
     if (!gpu.driver_description.empty())
         details += "\nVulkan: " + gpu.driver_description;

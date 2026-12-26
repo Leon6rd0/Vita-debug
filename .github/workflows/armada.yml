@@ -47,7 +47,7 @@ jobs:
         run: |
           cmake --preset ci-linux-clang-appimage
           cmake --build build/ci-linux-clang-appimage --config Release --target ctrl-tests bug-report-tests transfer-tests
-          ctest --test-dir build/ci-linux-clang-appimage -C Release --output-on-failure --no-tests=error -R '^(ctrl|bug-report|transfer-rows)$'
+          ctest --test-dir build/ci-linux-clang-appimage -C Release --output-on-failure --no-tests=error -R '^(ctrl|bug-report|transfer-rows(-enabled)?)$'
       - name: Build and test Vita3K
         run: bash .ci/build-desktop.sh --preset ci-linux-clang-appimage --config Release
       - name: Check the executable and package

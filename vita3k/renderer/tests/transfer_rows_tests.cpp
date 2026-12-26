@@ -51,6 +51,12 @@ void check(bool passed, int line) {
 static void compare(const Image &s, const Image &d, Type layout) {
     const uint32_t bpp = gxm::get_bits_per_pixel(s.format);
     const uint32_t bytes = bpp / 8;
+    // Source and destination alternate, so restore nonuniform source data.
+    auto *input = mem.memory.get() + s.address.address();
+    const size_t input_size = size_t(s.height + s.y) * s.stride;
+    CHECK(input + input_size <= mem.memory.get() + capacity);
+    for (size_t i = 0; i < input_size; ++i)
+        input[i] = static_cast<uint8_t>((i * 31) ^ (i >> 8) ^ (i >> 16));
     const auto size = size_t(d.height + d.y) * d.stride + 128;
     auto *target = mem.memory.get() + d.address.address() - 64;
     CHECK(target + size <= mem.memory.get() + capacity);
@@ -170,32 +176,24 @@ static void reject() {
         a.width = b.width = n;
         no(a, b, tiled, tiled);
     }
-    // Different guest addresses resolving to identical host bytes.
+    // A page-table-backed copy must fall back without consulting the mapping.
     mem.use_page_table = true;
-    mem.page_table.reset(new PagePtr[capacity / 4096]);
-    std::fill_n(mem.page_table.get(), capacity / 4096, mem.memory.get());
-    mem.page_table[source / 4096] = mem.memory.get() + (destination - source);
     no(s, d);
-    Image a = s, b = d;
-    a.height = b.height = 64;
-    no(a, b, tiled, tiled);
-    mem.page_table[source / 4096] = mem.memory.get();
-    mem.page_table[destination / 4096 + 1] = mem.memory.get() + 4096;
-    no(a, b, tiled, tiled);
-    mem.page_table[destination / 4096 + 1] = mem.memory.get();
+    no(s, d, tiled, tiled);
     CHECK(!std::memcmp(mem.memory.get(), before.data(), capacity));
-    compare(a, b, tiled);
     mem.use_page_table = false;
     q = d;
     q.address = source + 3072;
     CHECK(renderer::try_transfer_rows(mem, s, q, tiled, tiled, none, 24));
     CHECK(!std::memcmp(s.address.get(mem), q.address.get(mem), 3072));
-    std::printf("PASS %d rejected without writes; contiguous page table and adjacent spans accepted\n", rejected);
+    std::printf("PASS %d rejected without writes; adjacent spans accepted\n", rejected);
 }
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    const bool enabled = argc == 2 && std::string_view(argv[1]) == "--enabled";
+    CHECK(renderer::bulk_transfer_enabled() == enabled);
     mem.memory = Memory(new uint8_t[capacity], [](uint8_t *p) { delete[] p; });
     mem.allocator = BitmapAllocator((1ULL << 32) / 4096);
     CHECK(mem.allocator.allocate_at(1, capacity / 4096 - 1) == 0);
