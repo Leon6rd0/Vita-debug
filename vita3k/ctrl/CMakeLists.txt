@@ -1,6 +1,7 @@
 add_library(
 	ctrl
 	STATIC
+	include/ctrl/bug_report_chord.h
 	include/ctrl/ctrl.h
 	include/ctrl/functions.h
 	include/ctrl/state.h
@@ -12,4 +13,8 @@ target_link_libraries(ctrl PUBLIC emuenv SDL3::SDL3 util)
 target_link_libraries(ctrl PRIVATE config display kernel)
 if(ANDROID)
 	target_link_libraries(ctrl PRIVATE android)
+else()
+	add_executable(ctrl-tests tests/bug_report_chord_tests.cpp)
+	target_include_directories(ctrl-tests PRIVATE include ../util/include)
+	add_test(NAME ctrl COMMAND ctrl-tests)
 endif()

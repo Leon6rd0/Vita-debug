@@ -371,6 +371,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
     const bool custom_driver_requested = !config.current_config.custom_driver_name.empty();
 #endif
 
+    bool has_properties2 = false;
     // Create Instance
     {
 #if defined(__ANDROID__) && defined(USE_ADRENO_TOOLS)
@@ -423,6 +424,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             auto ite = optional_instance_extensions.find(prop.extensionName);
             if (ite != optional_instance_extensions.end()) {
                 instance_extensions.push_back(ite->c_str());
+                if (*ite == vk::KHRGetPhysicalDeviceProperties2ExtensionName)
+                    has_properties2 = true;
 #ifdef __APPLE__
                 if (*ite == vk::EXTLayerSettingsExtensionName)
                     has_layer_settings_extension = true;
@@ -578,6 +581,9 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         }
 #endif
 
+        driver_description = fmt::format("vendor={:#06x} device={:#06x} version={}",
+            physical_device_properties.vendorID, physical_device_properties.deviceID,
+            get_driver_version(physical_device_properties.vendorID, physical_device_properties.driverVersion));
         LOG_INFO("Vulkan device: {}", physical_device_properties.deviceName.data());
         LOG_INFO("Driver version: {}", get_driver_version(physical_device_properties.vendorID, physical_device_properties.driverVersion));
     }
@@ -664,6 +670,14 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         };
 
         for (const vk::ExtensionProperties &ext : physical_device.enumerateDeviceExtensionProperties()) {
+            // This instance targets Vulkan 1.0, so only use the advertised KHR query path.
+            if (has_properties2 && std::string_view(ext.extensionName.data()) == vk::KHRDriverPropertiesExtensionName
+                && VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceProperties2KHR) {
+                const auto properties = physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();
+                const auto &driver = properties.get<vk::PhysicalDeviceDriverProperties>();
+                driver_description += fmt::format(" | id={} name={} info={}",
+                    static_cast<uint32_t>(driver.driverID), driver.driverName.data(), driver.driverInfo.data());
+            }
             auto it = optional_extensions.find(ext.extensionName.data());
             if (it != optional_extensions.end()) {
                 // this extension is available on the GPU

@@ -19,6 +19,9 @@
 #include <app/session_controller.h>
 
 #include <audio/state.h>
+#include <config/state.h>
+#include <config/version.h>
+#include <ctrl/functions.h>
 #include <ctrl/state.h>
 #include <display/state.h>
 #include <gxm/functions.h>
@@ -27,10 +30,51 @@
 #include <io/state.h>
 #include <kernel/state.h>
 #include <motion/state.h>
+#include <packages/sfo.h>
 #include <renderer/functions.h>
+#include <util/bug_report.h>
 #include <util/log.h>
 
+#include <SDL3/SDL_cpuinfo.h>
+#include <SDL3/SDL_platform.h>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <fstream>
+#include <sys/utsname.h>
+#include <unistd.h>
+#endif
+
 namespace app {
+
+static std::string report_details(EmuEnvState &env) {
+    auto &gpu = *env.renderer;
+    const auto &config = env.cfg.current_config;
+    const bool vulkan = gpu.current_backend == renderer::Backend::Vulkan;
+    auto details = fmt::format(
+        "Build: {} ({})\nGame: {} | version={}\nHost: {} | RAM={} MiB\n"
+        "Renderer: {} | GPU={} | driver_raw={:#010x}\n"
+        "Launch settings: scale={} vsync={} async_pipeline={} shader_cache={} "
+        "mapping={} high_accuracy={} cpu_opt={} audio={} log_level={}",
+        window_title, app_hash, env.current_app_title, env.app_info.app_version,
+        SDL_GetPlatform(), SDL_GetSystemRAM(), vulkan ? "Vulkan" : "OpenGL",
+        gpu.get_gpu_name(), gpu.get_gpu_version(), config.resolution_multiplier,
+        config.v_sync, config.async_pipeline_compilation, config.shader_cache,
+        config.memory_mapping, config.high_accuracy, config.cpu_opt,
+        config.audio_backend, env.cfg.log_level);
+#if defined(__linux__) && !defined(__ANDROID__)
+    struct utsname system_info{};
+    if (uname(&system_info) == 0)
+        details += fmt::format("\nLinux: arch={} kernel={} page_size={}", system_info.machine, system_info.release, sysconf(_SC_PAGESIZE));
+    std::ifstream device("/proc/device-tree/model");
+    std::string model;
+    if (std::getline(device, model, '\0'))
+        details += " model=" + model;
+#endif
+    if (vulkan)
+        details += fmt::format("\nActive: memory_mapping={} surface_sync_disabled={}", gpu.features.enable_memory_mapping, gpu.disable_surface_sync);
+    if (!gpu.driver_description.empty())
+        details += "\nVulkan: " + gpu.driver_description;
+    return details;
+}
 
 AppSessionController::AppSessionController(EmuEnvState &emuenv)
     : emuenv(emuenv) {
@@ -121,6 +165,8 @@ bool AppSessionController::load_and_run() {
     emuenv.renderer->set_app(emuenv.io.title_id.c_str(), emuenv.self_name.c_str());
     prepare_game_launch_overlay(emuenv);
 
+    ctrl_reset_bug_report_toggle(emuenv);
+    bug_report::begin_session(emuenv.log_path.native(), emuenv.io.title_id, report_details(emuenv));
     if (run_app(emuenv, main_module_id, active_launch_request) != Success)
         return false;
 
@@ -191,6 +237,8 @@ void AppSessionController::stop(const AppSessionStopReason reason) {
             update_app_time_used(emuenv, emuenv.io.app_path);
 
         shutdown_app_runtime(emuenv);
+        // The vblank thread no longer polls the chord. Drain all pending lines before the next game.
+        bug_report::end_session();
         reset_app_state(emuenv);
         destroy(emuenv);
     } else if (renderer_was_initialized) {

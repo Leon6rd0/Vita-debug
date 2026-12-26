@@ -12,6 +12,7 @@ add_library(
 	include/overlay/user_interface.h
 	include/overlay/input.h
 	include/overlay/display_manager.h
+	include/overlay/bug_report_notice.h
 	include/overlay/shader_compile_notice.h
 	include/overlay/perf_overlay.h
 	include/overlay/trophy_notification.h
@@ -27,6 +28,7 @@ add_library(
 	src/overlay.cpp
 	src/input.cpp
 	src/display_manager.cpp
+	src/bug_report_notice.cpp
 	src/shader_compile_notice.cpp
 	src/perf_overlay.cpp
 	src/trophy_notification.cpp

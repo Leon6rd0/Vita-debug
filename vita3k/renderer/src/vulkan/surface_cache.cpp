@@ -26,6 +26,7 @@
 #include <vulkan/vulkan_format_traits.hpp>
 
 #include <util/align.h>
+#include <util/bug_report.h>
 #include <util/log.h>
 #include <util/vector_utils.h>
 
@@ -1169,7 +1170,9 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
         // now we need to wait for the fence, then destroy it along with the command buffer
         // to prevent memory leaks
         CallbackRequestFunction vk_callback = [&state = this->state, fence, surface_cmd]() {
+            bug_report::begin_surface_wait();
             auto result = state.device.waitForFences(fence, vk::True, std::numeric_limits<uint64_t>::max());
+            bug_report::end_surface_wait();
             if (result != vk::Result::eSuccess)
                 LOG_ERROR("Could not wait for fences.");
 

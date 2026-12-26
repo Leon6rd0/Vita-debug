@@ -127,9 +127,38 @@ void refresh_controllers(CtrlState &state, EmuEnvState &emuenv) {
     state.has_motion_support = found_gyro && found_accel;
 }
 
+static uint32_t stick_clicks(SDL_Gamepad *controller) {
+    uint32_t buttons = 0;
+    if (SDL_GetGamepadButton(controller, SDL_GAMEPAD_BUTTON_LEFT_STICK))
+        buttons |= SCE_CTRL_L3;
+    if (SDL_GetGamepadButton(controller, SDL_GAMEPAD_BUTTON_RIGHT_STICK))
+        buttons |= SCE_CTRL_R3;
+    return buttons;
+}
+
+bool ctrl_poll_bug_report_toggle(EmuEnvState &emuenv) {
+    auto &ctrl = emuenv.ctrl;
+    const std::lock_guard lock(ctrl.mutex);
+    auto &kb = ctrl.keyboard_state;
+    bool toggle = kb.bug_report_chord.poll(kb.buttons_ext);
+    // Poll every latch, even if another device already triggered this tick.
+    for (auto &[_, pad] : ctrl.controllers)
+        toggle |= pad.bug_report_chord.poll(stick_clicks(pad.controller.get()));
+
+    return toggle;
+}
+
+void ctrl_reset_bug_report_toggle(EmuEnvState &emuenv) {
+    auto &ctrl = emuenv.ctrl;
+    const std::lock_guard lock(ctrl.mutex);
+    ctrl.keyboard_state.bug_report_chord = {};
+    for (auto &[_, pad] : ctrl.controllers)
+        pad.bug_report_chord = {};
+}
+
 static void apply_keyboard(uint32_t *buttons, float axes[4], bool ext, EmuEnvState &emuenv) {
     const auto &kb = emuenv.ctrl.keyboard_state;
-    const uint32_t kb_buttons = ext ? kb.buttons_ext : kb.buttons;
+    const uint32_t kb_buttons = ext ? kb.bug_report_chord.filter(kb.buttons_ext) : kb.buttons;
 
     *buttons |= kb_buttons;
     axes[0] += kb.axes[0];
@@ -195,12 +224,24 @@ static uint8_t float_to_byte(float f) {
     return static_cast<uint8_t>(mapped * 255);
 }
 
-static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[4], SDL_Gamepad *controller, bool ext) {
+static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[4], const Controller &pad, bool ext) {
+    auto *controller = pad.controller.get();
+    // The shortcut is physical even when these two buttons map to other
+    // game actions, so filter them before translating SDL bindings.
+    const uint32_t clicks = pad.bug_report_chord.filter(stick_clicks(controller));
+    const auto pressed = [controller, clicks](SDL_GamepadButton button) -> bool {
+        if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK)
+            return (clicks & SCE_CTRL_L3) != 0;
+        if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)
+            return (clicks & SCE_CTRL_R3) != 0;
+        return SDL_GetGamepadButton(controller, button);
+    };
+
     const auto &axis_binds = emuenv.cfg.controller_axis_binds;
 
     if (ext) {
         for (const auto &binding : get_controller_bindings_ext(emuenv)) {
-            if (SDL_GetGamepadButton(controller, binding.controller)) {
+            if (pressed(binding.controller)) {
                 *buttons |= binding.button;
             }
         }
@@ -213,7 +254,7 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
         }
     } else {
         for (const auto &binding : get_controller_bindings(emuenv)) {
-            if (SDL_GetGamepadButton(controller, binding.controller)) {
+            if (pressed(binding.controller)) {
                 *buttons |= binding.button;
             }
         }
@@ -267,14 +308,14 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
         for (const auto &[_, controller] : state.controllers) {
             if (controller.port + 1 == port) {
                 // sceCtrl ports are 1-based and SDL_GameController index is 0-based. Need to convert.
-                apply_controller(emuenv, &buttons, axes.data(), controller.controller.get(), is_v2);
+                apply_controller(emuenv, &buttons, axes.data(), controller, is_v2);
             }
         }
     } else if (port == 1) {
         // If not in PSTV mode, every controller input is considered as a port 1 input
         apply_keyboard(&buttons, axes.data(), is_v2, emuenv);
         for (const auto &[_, controller] : state.controllers) {
-            apply_controller(emuenv, &buttons, axes.data(), controller.controller.get(), is_v2);
+            apply_controller(emuenv, &buttons, axes.data(), controller, is_v2);
         }
     }
 

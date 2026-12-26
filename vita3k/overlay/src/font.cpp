@@ -176,6 +176,7 @@ glyph_load_setup font::get_glyph_files(language_class class_) const {
         result.font_names.emplace_back("Arial.ttf");
         result.font_names.emplace_back("arial.ttf");
 #ifdef __APPLE__
+        result.font_names.emplace_back("/System/Library/Fonts/Supplemental/Arial.ttf");
         result.font_names.emplace_back("DejaVuSans.ttf");
         result.font_names.emplace_back("NotoSans-Regular.ttf");
         result.font_names.emplace_back("Roboto-Regular.ttf");

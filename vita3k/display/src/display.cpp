@@ -17,6 +17,7 @@
 
 #include <display/functions.h>
 
+#include <ctrl/functions.h>
 #include <dialog/state.h>
 #include <display/state.h>
 #include <emuenv/state.h>
@@ -26,6 +27,7 @@
 #include <chrono>
 #include <motion/functions.h>
 #include <touch/functions.h>
+#include <util/bug_report.h>
 
 // Code heavily influenced by PPSSSPP's SceDisplay.cpp
 
@@ -74,6 +76,14 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
                     i++;
                 }
             }
+        }
+        // Poll outside display locks and independently of the guest's input reads.
+        bug_report::sample_display(display.vblank_count.load(), display.last_setframe_vblank_count.load(),
+            emuenv.renderer->paused.load(std::memory_order_relaxed));
+        if (ctrl_poll_bug_report_toggle(emuenv)) {
+            bug_report::toggle();
+            emuenv.renderer->async_flip_requested.store(true, std::memory_order_relaxed);
+            emuenv.renderer->command_buffer_queue.wake();
         }
         const auto time_ms = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const auto time_left = TARGET_MICRO_PER_FRAME - (time_ms % TARGET_MICRO_PER_FRAME);

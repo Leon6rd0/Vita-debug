@@ -1448,6 +1448,16 @@ void MainWindow::setup_toolbar() {
             gui::utils::open_dir(elfdumps_path);
         });
 
+        const auto reports_path = emuenv.log_path / "bug-reports";
+        menu.addAction(tr("Open Bug Reports"), this, [this, reports_path] {
+            boost::system::error_code error;
+            fs::create_directories(reports_path, error);
+            if (error || !gui::utils::open_dir(reports_path)) {
+                QMessageBox::warning(this, tr("Open Bug Reports"),
+                    tr("Could not open the bug reports folder.\n%1").arg(gui::utils::to_qt_path(reports_path)));
+            }
+        });
+
         menu.exec(pos);
     });
 

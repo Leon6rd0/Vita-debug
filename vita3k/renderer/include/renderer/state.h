@@ -138,6 +138,7 @@ struct State {
     // used for driver bug workaround
     bool is_adreno_stock = false;
     bool is_adreno_turnip = false;
+    std::string driver_description;
 
     // Non-owning pointer to the overlay display manager
     overlay::display_manager *overlay_manager = nullptr;

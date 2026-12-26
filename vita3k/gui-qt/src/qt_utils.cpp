@@ -57,8 +57,8 @@ QString theme_role_cache_key(const QString &role, QPalette::ColorRole color_role
 
 } // namespace
 
-void open_dir(const fs::path &path) {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(to_qt_path(path)));
+bool open_dir(const fs::path &path) {
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(to_qt_path(path)));
 }
 
 fs::path to_fs_path(const QString &path) {

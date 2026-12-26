@@ -46,7 +46,7 @@ struct MessageDialogResult {
     bool checkbox_checked = false;
 };
 
-void open_dir(const fs::path &path);
+bool open_dir(const fs::path &path);
 
 fs::path to_fs_path(const QString &path);
 QString to_qt_path(const fs::path &path);

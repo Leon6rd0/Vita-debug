@@ -28,6 +28,7 @@
 #include <functional>
 #include <overlay/display_manager.h>
 #include <overlay/shader_precompile_progress.h>
+#include <util/bug_report.h>
 #include <util/log.h>
 
 #include <memory>
@@ -270,6 +271,7 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
 
         state.render_frame(display, gxm, mem);
         state.swap_window();
+        bug_report::frame_rendered();
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 
 #ifdef TRACY_ENABLE

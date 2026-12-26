@@ -3,6 +3,8 @@ add_library(
 	STATIC
 	src/android_driver.cpp
 	src/arm.cpp
+	include/util/bug_report.h
+	src/bug_report.cpp
 	src/float_to_half.cpp
 	src/fs_utils.cpp
 	src/hash.cpp
@@ -24,3 +26,9 @@ if(ANDROID)
 	target_link_libraries(util PRIVATE adrenotools)
 endif()
 target_compile_definitions(util PRIVATE $<$<CONFIG:Debug,RelWithDebInfo>:TRACY_ENABLE>)
+
+if(NOT ANDROID)
+    add_executable(bug-report-tests tests/bug_report_tests.cpp)
+    target_link_libraries(bug-report-tests PRIVATE util)
+    add_test(NAME bug-report COMMAND bug-report-tests)
+endif()

@@ -20,6 +20,7 @@
 #include <renderer/types.h>
 
 #include <dialog/state.h>
+#include <overlay/bug_report_notice.h>
 #include <overlay/common_dialog.h>
 #include <overlay/display_manager.h>
 #include <overlay/font.h>
@@ -109,6 +110,10 @@ void State::update_overlays() {
                 overlay_manager->remove<overlay::common_dialog_overlay>();
         }
     }
+
+    const bool perf_top_center = perf_overlay.enabled && perf_overlay.fps > 0
+        && static_cast<overlay::screen_quadrant>(perf_overlay.position) == overlay::screen_quadrant::top_center;
+    overlay::update_bug_report_notice(*overlay_manager, perf_top_center);
 }
 
 void State::init_overlay_font_dirs() {

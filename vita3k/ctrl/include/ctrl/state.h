@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <ctrl/bug_report_chord.h>
 #include <ctrl/ctrl.h>
 
 #include <SDL3/SDL_gamepad.h>
@@ -39,6 +40,7 @@ struct Controller {
     bool has_gyro;
     bool has_led;
     const char *name;
+    BugReportChord bug_report_chord;
 };
 
 struct ControllerBinding {
@@ -58,6 +60,7 @@ struct VirtualKeyboardState {
     uint32_t buttons = 0;
     uint32_t buttons_ext = 0;
     float axes[4] = {};
+    BugReportChord bug_report_chord;
 };
 
 struct CtrlState {

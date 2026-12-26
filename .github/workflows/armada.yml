@@ -1,0 +1,68 @@
+name: Armada Linux ARM64
+
+on:
+  push:
+    branches: [feature/bug-recorder, 'armada/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armada-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      VITA3K_LINUXDEPLOY_COMMAND: /usr/local/bin/linuxdeploy-aarch64.AppImage
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '3'
+      SCCACHE_GHA_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check host and install Linux dependencies
+        run: |
+          test "$(uname -m)" = aarch64
+          bash .ci/setup-linux.sh aarch64 with-appimage
+      - uses: mozilla-actions/sccache-action@v0.0.10
+        with:
+          disable_annotations: true
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.0'
+          host: linux_arm64
+          arch: linux_gcc_arm64
+          modules: qtmultimedia
+          install-deps: true
+          cache: true
+      - name: Build the recorder and run its tests first
+        run: |
+          cmake --preset ci-linux-clang-appimage
+          cmake --build build/ci-linux-clang-appimage --config Release --target ctrl-tests bug-report-tests
+          ctest --test-dir build/ci-linux-clang-appimage -C Release --output-on-failure --no-tests=error -R '^(ctrl|bug-report)$'
+      - name: Build and test Vita3K
+        run: bash .ci/build-desktop.sh --preset ci-linux-clang-appimage --config Release
+      - name: Check the executable and package
+        run: |
+          cd build/ci-linux-clang-appimage/bin/Release
+          readelf -h Vita3K | grep -E 'Machine:.*AArch64'
+          QT_QPA_PLATFORM=offscreen timeout 30 ./Vita3K --version
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          for image in *.AppImage; do
+            readelf -h "$image" | grep -E 'Machine:.*AArch64'
+            cp "$image" "$GITHUB_WORKSPACE/artifacts/Vita-debug-aarch64.AppImage"
+          done
+          cd "$GITHUB_WORKSPACE/artifacts"
+          sha256sum Vita-debug-aarch64.AppImage > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Vita-debug-Armada-linux-arm64
+          path: artifacts/
+          if-no-files-found: error

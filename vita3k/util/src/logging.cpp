@@ -15,6 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <util/bug_report.h>
 #include <util/log.h>
 
 #ifdef _WIN32
@@ -47,6 +48,38 @@ static std::once_flag s_async_logging_once;
 
 static std::function<void(std::string, int)> s_log_callback;
 static std::mutex s_log_callback_mutex;
+
+// Capture before async dispatch. This keeps repeated lines and gives the stop
+// button an exact boundary even with a backlog on the normal logger.
+class game_log_sink final : public spdlog::sinks::sink {
+    std::shared_ptr<spdlog::async_logger> output;
+
+public:
+    explicit game_log_sink(std::shared_ptr<spdlog::async_logger> logger)
+        : output(std::move(logger)) {
+    }
+
+    void log(const spdlog::details::log_msg &msg) override {
+        const bool info_or_above = msg.level >= spdlog::level::info;
+        if (bug_report::wants_log(info_or_above)) {
+            thread_local spdlog::pattern_formatter formatter("[%Y-%m-%d %H:%M:%S.%e] [%L] [%!] %v");
+            spdlog::memory_buf_t line;
+            formatter.format(msg, line);
+            bug_report::append({ line.data(), line.size() }, msg.level >= spdlog::level::err, info_or_above);
+        }
+        output->log(msg.time, msg.source, msg.level, msg.payload);
+    }
+
+    void flush() override { output->flush(); }
+    void set_pattern(const std::string &pattern) override { output->set_pattern(pattern); }
+    void set_formatter(std::unique_ptr<spdlog::formatter> formatter) override {
+        output->set_formatter(std::move(formatter));
+    }
+};
+
+static std::mutex level_mutex;
+static std::shared_ptr<spdlog::async_logger> normal_logger;
+static bool recording = false;
 
 static void register_log_exception_handler();
 static void rebuild_default_logger();
@@ -110,11 +143,6 @@ ExitCode init(const Root &root_paths, bool use_stdout) {
     SetConsoleTitle("Vita3K PSVita Emulator");
 #endif
 
-#ifdef __ANDROID__
-    // needed, otherwise the log file contains nothing
-    spdlog::flush_on(spdlog::level::trace);
-#endif
-
     register_log_exception_handler();
 
     static std::terminate_handler old_terminate = nullptr;
@@ -139,7 +167,17 @@ ExitCode init(const Root &root_paths, bool use_stdout) {
 }
 
 void set_level(spdlog::level::level_enum log_level) {
-    spdlog::set_level(log_level);
+    const std::lock_guard lock(level_mutex);
+    if (normal_logger)
+        normal_logger->set_level(log_level);
+    spdlog::set_level(recording ? spdlog::level::trace : log_level);
+}
+
+void set_report_active(bool enabled) {
+    const std::lock_guard lock(level_mutex);
+    recording = enabled;
+    if (auto frontend = spdlog::default_logger(); frontend && normal_logger)
+        frontend->set_level(enabled ? spdlog::level::trace : normal_logger->level());
 }
 
 ExitCode add_sink(const fs::path &log_path) {
@@ -172,7 +210,16 @@ void rebuild_default_logger() {
         duplicate_filter,
         spdlog::thread_pool(),
         spdlog::async_overflow_policy::overrun_oldest);
-    spdlog::set_default_logger(std::move(logger));
+    const std::lock_guard lock(level_mutex);
+    if (normal_logger)
+        logger->set_level(normal_logger->level());
+#ifdef __ANDROID__
+    logger->flush_on(spdlog::level::trace);
+#endif
+    normal_logger = logger;
+    auto frontend = std::make_shared<spdlog::logger>("vita3k logger", std::make_shared<game_log_sink>(logger));
+    frontend->set_level(recording ? spdlog::level::trace : logger->level());
+    spdlog::set_default_logger(std::move(frontend));
     spdlog::set_pattern(LOG_PATTERN);
 }
 
